@@ -1,10 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 
 type ActivityRow = Database["public"]["Tables"]["activities"]["Row"];
 type ArticleRow = Database["public"]["Tables"]["articles"]["Row"];
 type MediaRow = Database["public"]["Tables"]["media"]["Row"];
+type WardRow = Database["public"]["Tables"]["wards"]["Row"];
 
 export type PublicMedia = Pick<MediaRow, "id" | "public_url" | "alt_text" | "caption">;
 export type PublicActivity = Pick<
@@ -33,6 +35,7 @@ export type PublicArticle = Pick<
   | "seo_title"
   | "seo_description"
 > & { cover: PublicMedia | null };
+export type PublicWard = Pick<WardRow, "id" | "name">;
 
 function createPublicClient(url: string, key: string) {
   return createClient<Database>(url, key, {
@@ -95,6 +98,12 @@ export const listPublicActivities = createServerFn({ method: "GET" }).handler(as
   }));
 });
 
+export const listPublicWards = createServerFn({ method: "GET" }).handler(async () => {
+  const { data, error } = await getPublicClient().from("wards").select("id, name").order("name");
+  if (error) throw new Error("Ward options are temporarily unavailable.");
+  return data ?? [];
+});
+
 export const listPublicArticles = createServerFn({ method: "GET" }).handler(async () => {
   const client = getPublicClient();
   const { data, error } = await client
@@ -116,7 +125,9 @@ export const listPublicArticles = createServerFn({ method: "GET" }).handler(asyn
 });
 
 export const getPublicArticle = createServerFn({ method: "GET" })
-  .inputValidator((slug: string) => slug)
+  .inputValidator((input: unknown) =>
+    z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).parse(input),
+  )
   .handler(async ({ data: slug }) => {
     const client = getPublicClient();
     const { data, error } = await client
