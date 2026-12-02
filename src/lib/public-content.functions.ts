@@ -56,14 +56,7 @@ function createPublicClient(url: string, key: string) {
   });
 }
 
-function getPublicClient() {
-  const url = process.env["SUPABASE_URL"];
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-  if (!url || !key) throw new Error("Public campaign content is temporarily unavailable.");
-  return createPublicClient(url, key);
-}
-
-async function getPublishedMedia(client: ReturnType<typeof getPublicClient>, ids: string[]) {
+async function getPublishedMedia(client: ReturnType<typeof createPublicClient>, ids: string[]) {
   const uniqueIds = [...new Set(ids)];
   if (uniqueIds.length === 0) return new Map<string, PublicMedia>();
 
@@ -77,7 +70,10 @@ async function getPublishedMedia(client: ReturnType<typeof getPublicClient>, ids
 }
 
 export const listPublicActivities = createServerFn({ method: "GET" }).handler(async () => {
-  const client = getPublicClient();
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) throw new Error("Public campaign content is temporarily unavailable.");
+  const client = createPublicClient(url, key);
   const { data, error } = await client
     .from("activities")
     .select("id, title, description, event_at, location, category, status, media_ids, published_at")
@@ -99,13 +95,19 @@ export const listPublicActivities = createServerFn({ method: "GET" }).handler(as
 });
 
 export const listPublicWards = createServerFn({ method: "GET" }).handler(async () => {
-  const { data, error } = await getPublicClient().from("wards").select("id, name").order("name");
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) throw new Error("Ward options are temporarily unavailable.");
+  const { data, error } = await createPublicClient(url, key).from("wards").select("id, name").order("name");
   if (error) throw new Error("Ward options are temporarily unavailable.");
   return data ?? [];
 });
 
 export const listPublicArticles = createServerFn({ method: "GET" }).handler(async () => {
-  const client = getPublicClient();
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) throw new Error("Campaign updates are temporarily unavailable.");
+  const client = createPublicClient(url, key);
   const { data, error } = await client
     .from("articles")
     .select("id, slug, title, summary, body, category, author_name, cover_media_id, published_at, seo_title, seo_description")
@@ -129,7 +131,10 @@ export const getPublicArticle = createServerFn({ method: "GET" })
     z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).parse(input),
   )
   .handler(async ({ data: slug }) => {
-    const client = getPublicClient();
+    const url = process.env["SUPABASE_URL"];
+    const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+    if (!url || !key) throw new Error("This campaign update is temporarily unavailable.");
+    const client = createPublicClient(url, key);
     const { data, error } = await client
       .from("articles")
       .select("id, slug, title, summary, body, category, author_name, cover_media_id, published_at, seo_title, seo_description")

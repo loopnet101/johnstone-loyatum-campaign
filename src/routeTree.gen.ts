@@ -15,6 +15,7 @@ import { Route as JoinRouteImport } from './routes/join'
 import { Route as SendRouteImport } from './routes/send'
 import { Route as TrackRouteImport } from './routes/track'
 import { Route as UpdatesRouteImport } from './routes/updates'
+import { Route as UpdatesSlugRouteImport } from './routes/updates/$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,11 @@ const UpdatesRoute = UpdatesRouteImport.update({
   path: '/updates',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UpdatesSlugRoute = UpdatesSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => UpdatesRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -53,7 +59,8 @@ export interface FileRoutesByFullPath {
   '/join': typeof JoinRoute
   '/send': typeof SendRoute
   '/track': typeof TrackRoute
-  '/updates': typeof UpdatesRoute
+  '/updates': typeof UpdatesRouteWithChildren
+  '/updates/$slug': typeof UpdatesSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -61,7 +68,8 @@ export interface FileRoutesByTo {
   '/join': typeof JoinRoute
   '/send': typeof SendRoute
   '/track': typeof TrackRoute
-  '/updates': typeof UpdatesRoute
+  '/updates': typeof UpdatesRouteWithChildren
+  '/updates/$slug': typeof UpdatesSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -70,14 +78,37 @@ export interface FileRoutesById {
   '/join': typeof JoinRoute
   '/send': typeof SendRoute
   '/track': typeof TrackRoute
-  '/updates': typeof UpdatesRoute
+  '/updates': typeof UpdatesRouteWithChildren
+  '/updates/$slug': typeof UpdatesSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/join' | '/send' | '/track' | '/updates'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/join'
+    | '/send'
+    | '/track'
+    | '/updates'
+    | '/updates/$slug'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/join' | '/send' | '/track' | '/updates'
-  id: '__root__' | '/' | '/admin' | '/join' | '/send' | '/track' | '/updates'
+  to:
+    | '/'
+    | '/admin'
+    | '/join'
+    | '/send'
+    | '/track'
+    | '/updates'
+    | '/updates/$slug'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/join'
+    | '/send'
+    | '/track'
+    | '/updates'
+    | '/updates/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -86,7 +117,7 @@ export interface RootRouteChildren {
   JoinRoute: typeof JoinRoute
   SendRoute: typeof SendRoute
   TrackRoute: typeof TrackRoute
-  UpdatesRoute: typeof UpdatesRoute
+  UpdatesRoute: typeof UpdatesRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -133,8 +164,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UpdatesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/updates/$slug': {
+      id: '/updates/$slug'
+      path: '/$slug'
+      fullPath: '/updates/$slug'
+      preLoaderRoute: typeof UpdatesSlugRouteImport
+      parentRoute: typeof UpdatesRoute
+    }
   }
 }
+
+interface UpdatesRouteChildren {
+  UpdatesSlugRoute: typeof UpdatesSlugRoute
+}
+
+const UpdatesRouteChildren: UpdatesRouteChildren = {
+  UpdatesSlugRoute: UpdatesSlugRoute,
+}
+
+const UpdatesRouteWithChildren =
+  UpdatesRoute._addFileChildren(UpdatesRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -142,7 +191,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinRoute: JoinRoute,
   SendRoute: SendRoute,
   TrackRoute: TrackRoute,
-  UpdatesRoute: UpdatesRoute,
+  UpdatesRoute: UpdatesRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
