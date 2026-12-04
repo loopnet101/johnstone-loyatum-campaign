@@ -22,6 +22,14 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 
+  it("matches published article detail pages under Updates", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/updates/community-meetup");
+
+    expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+  });
+
   it("matches the team preview page", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 

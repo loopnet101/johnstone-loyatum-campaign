@@ -1,27 +1,57 @@
+import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowUpRight, CalendarDays, MapPin, Radio, Search } from "lucide-react";
 import { useState } from "react";
-import {
-  ArrowUpRight,
-  BadgeCheck,
-  CalendarDays,
-  Heart,
-  MapPin,
-  MessageCircle,
-  MoreHorizontal,
-  Radio,
-  Share2,
-  Sparkles,
-  UsersRound,
-} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { listPublicActivities, type PublicActivity } from "@/lib/public-content.functions";
+
+const activitiesQueryOptions = queryOptions({
+  queryKey: ["public-activities"],
+  queryFn: () => listPublicActivities(),
+});
+
+type ActivityFilter = "all" | PublicActivity["status"];
+
+const activityFilters: { value: ActivityFilter; label: string }[] = [
+  { value: "all", label: "All activity" },
+  { value: "scheduled", label: "Upcoming" },
+  { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const activityStatusStyle: Record<PublicActivity["status"], string> = {
+  scheduled: "bg-sun text-ink",
+  completed: "bg-highland text-accent-foreground",
+  cancelled: "bg-muted text-muted-foreground",
+};
+
+const activityStatusLabel: Record<PublicActivity["status"], string> = {
+  scheduled: "Upcoming",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+function formatActivityDate(value: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-KE", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Africa/Nairobi",
+  }).format(date);
+}
 
 export const Route = createFileRoute("/track")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(activitiesQueryOptions),
   head: () => ({
     meta: [
-      { title: "Track — Johnstone Loyatum, Pokot South" },
-      { name: "description", content: "Campaign meetups, public events and community updates from Pokot South." },
-      { property: "og:title", content: "Track — Johnstone Loyatum" },
-      { property: "og:description", content: "Follow campaign meetups, upcoming events and public updates for Pokot South." },
+      { title: "Track Campaign Activity — Johnstone Loyatum, Pokot South" },
+      { name: "description", content: "Search published, verified campaign activities and events across Pokot South." },
+      { property: "og:title", content: "Track Campaign Activity — Johnstone Loyatum" },
+      { property: "og:description", content: "Published, verified campaign activities and events from Pokot South." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -29,285 +59,171 @@ export const Route = createFileRoute("/track")({
   component: TrackPage,
 });
 
-type Post = {
-  id: string;
-  kind: "Meetup" | "Upcoming" | "Recap" | "Tour";
-  time: string;
-  title: string;
-  body: string;
-  location: string;
-  date?: string;
-  cloudinaryPublicId?: string;
-  likes: number;
-  comments: number;
-  replies: string[];
-};
-
-const DEMO_CLOUD = "https://res.cloudinary.com/demo/image/upload";
-
-const initialPosts: Post[] = [
-  {
-    id: "jacaranda-meetup",
-    kind: "Meetup",
-    time: "Today · 42 min ago",
-    title: "Jacaranda meet-up — mnauliza, tunasikiliza.",
-    body: "A community check-in for the young people, hustlers and neighbours shaping Pokot South. Bring your questions and ideas; this is a sample event post awaiting confirmed details.",
-    location: "Jacaranda Gardens · Sample location",
-    date: "Date to be confirmed",
-    cloudinaryPublicId: "samples/people/jazz",
-    likes: 128,
-    comments: 18,
-    replies: ["Venue iko wapi?", "Full details to be confirmed by the campaign team."],
-  },
-  {
-    id: "community-listening",
-    kind: "Upcoming",
-    time: "Yesterday · 6:10 PM",
-    title: "Next stop: listening session with the community.",
-    body: "Bring what matters to your ward: water, schools, roads, livelihoods or peace. Sample programme only — date, venue and attendance details need confirmation.",
-    location: "Chepareria · Sample stop",
-    date: "Date to be confirmed",
-    cloudinaryPublicId: "samples/landscapes/landscape-panorama",
-    likes: 86,
-    comments: 11,
-    replies: ["Tapach pia tupatane!", "Ward schedule will be shared once confirmed."],
-  },
-  {
-    id: "meetup-recap",
-    kind: "Recap",
-    time: "Mon · 8:25 PM",
-    title: "How it went down: listening first, then the next step.",
-    body: "Sample recap format for a completed community meetup. Add verified photos, attendee feedback and agreed follow-ups before publishing this as a real event report.",
-    location: "Community meetup · Sample recap",
-    cloudinaryPublicId: "samples/people/bicycle",
-    likes: 204,
-    comments: 27,
-    replies: ["Tuko pamoja!", "We’ll share confirmed follow-ups after the real meetup."],
-  },
-  {
-    id: "ward-tour",
-    kind: "Tour",
-    time: "Sun · 3:45 PM",
-    title: "Mguu kwa mguu: ward tour planning thread.",
-    body: "Chepareria, Batei, Lelan and Tapach deserve time and attention. This sample tour notice has no confirmed dates or itinerary yet.",
-    location: "Pokot South · Route to be confirmed",
-    likes: 153,
-    comments: 22,
-    replies: ["Lelan iko ready!", "Tour stops and timings need confirmation."],
-  },
-];
-
-const kindStyle: Record<Post["kind"], string> = {
-  Meetup: "bg-bead text-primary-foreground",
-  Upcoming: "bg-sun text-ink",
-  Recap: "bg-highland text-accent-foreground",
-  Tour: "bg-ink text-ink-foreground",
-};
-
 function TrackPage() {
-  const [posts, setPosts] = useState(initialPosts);
-  const [likedPosts, setLikedPosts] = useState<string[]>([]);
-  const [expandedPost, setExpandedPost] = useState<string | null>(null);
-
-  const toggleLike = (postId: string) => {
-    const wasLiked = likedPosts.includes(postId);
-    setLikedPosts((current) =>
-      wasLiked ? current.filter((id) => id !== postId) : [...current, postId],
-    );
-    setPosts((current) =>
-      current.map((post) =>
-        post.id === postId ? { ...post, likes: post.likes + (wasLiked ? -1 : 1) } : post,
-      ),
-    );
-  };
-
-  const sharePost = async (post: Post) => {
-    const url = `${window.location.origin}/track#${post.id}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: post.title, text: post.body, url });
-        return;
-      } catch {
-        // The share sheet may be dismissed; keep a copy-link fallback available.
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      window.open(`https://wa.me/?text=${encodeURIComponent(`${post.title} ${url}`)}`, "_blank", "noopener,noreferrer");
-    }
-  };
+  const { data: activities } = useSuspenseQuery(activitiesQueryOptions);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<ActivityFilter>("all");
+  const [category, setCategory] = useState("all");
+  const categories = [...new Set(activities.map((activity) => activity.category.trim()).filter(Boolean))].sort(
+    (first, second) => first.localeCompare(second),
+  );
+  const normalizedSearch = search.trim().toLocaleLowerCase("en-KE");
+  const visibleActivities = activities.filter((activity) => {
+    const matchesStatus = status === "all" || activity.status === status;
+    const matchesCategory = category === "all" || activity.category === category;
+    const searchable = `${activity.title} ${activity.description} ${activity.location} ${activity.category}`
+      .toLocaleLowerCase("en-KE");
+    return matchesStatus && matchesCategory && (!normalizedSearch || searchable.includes(normalizedSearch));
+  });
 
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto grid max-w-6xl md:grid-cols-[minmax(0,1fr)_18rem]">
-        <section aria-label="Campaign thread feed" className="min-w-0 border-x border-border">
-          <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-5 py-4 backdrop-blur">
+        <section aria-label="Verified campaign activity" className="min-w-0 border-x border-border">
+          <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-5 py-5 backdrop-blur">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase text-bead">Pokot South · Public campaign log</p>
                 <h1 className="mt-1 font-display text-4xl">Track the work.</h1>
               </div>
-              <span className="grid size-11 shrink-0 place-items-center bg-ink text-sun" aria-label="Campaign updates">
+              <span className="grid size-11 shrink-0 place-items-center bg-ink text-sun" aria-label="Campaign activity">
                 <Radio aria-hidden="true" className="size-5" />
               </span>
             </div>
-            <nav aria-label="Feed sections" className="mt-4 flex gap-5 overflow-x-auto text-sm font-bold">
-              <a href="#latest" className="whitespace-nowrap border-b-2 border-bead pb-1 text-foreground">For you</a>
-              <a href="#upcoming" className="whitespace-nowrap pb-1 text-muted-foreground">Upcoming</a>
-              <a href="#recaps" className="whitespace-nowrap pb-1 text-muted-foreground">Meetups & recaps</a>
-            </nav>
+            <p className="mt-3 text-sm text-muted-foreground">Only activities published after campaign verification appear here.</p>
           </header>
 
-          <div className="border-b border-border bg-muted px-5 py-4">
-            <div className="flex items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-sun">
-                <Sparkles aria-hidden="true" className="size-5" />
-              </span>
-              <p className="text-sm font-semibold text-foreground">
-                Sample feed · Events, locations, photos and reactions below are illustrative, not confirmed campaign activity.
-              </p>
+          <div className="space-y-4 border-b border-border px-5 py-4">
+            <label className="relative block">
+              <span className="sr-only">Search campaign activity</span>
+              <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.currentTarget.value)}
+                placeholder="Search activities, places, topics"
+                className="pl-9"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex max-w-full gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by activity status">
+                {activityFilters.map((filter) => (
+                  <Button
+                    key={filter.value}
+                    type="button"
+                    variant={status === filter.value ? "default" : "outline"}
+                    size="sm"
+                    aria-pressed={status === filter.value}
+                    onClick={() => setStatus(filter.value)}
+                  >
+                    {filter.label}
+                  </Button>
+                ))}
+              </div>
+              {categories.length > 0 ? (
+                <Select value={category} onValueChange={setCategory}>
+                  <SelectTrigger aria-label="Filter by category" className="ml-auto w-full sm:w-48">
+                    <SelectValue placeholder="All categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All categories</SelectItem>
+                    {categories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              ) : null}
             </div>
           </div>
 
-          <div id="latest">
-            {posts.map((post) => {
-              const hasLiked = likedPosts.includes(post.id);
-              const commentsOpen = expandedPost === post.id;
+          <p className="px-5 py-3 text-sm font-semibold text-muted-foreground" aria-live="polite">
+            {visibleActivities.length} {visibleActivities.length === 1 ? "activity" : "activities"}
+            {search || status !== "all" || category !== "all" ? " match these filters" : " published"}
+          </p>
 
-              return (
-                <article
-                  id={post.id}
-                  key={post.id}
-                  className="border-b border-border px-5 py-5 transition-colors hover:bg-muted/40"
-                >
-                  <div className="flex gap-3">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-bead font-display text-lg text-primary-foreground">
-                      JL
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
-                        <span className="font-extrabold">Johnstone Loyatum</span>
-                        <BadgeCheck aria-label="Campaign account" className="size-4 fill-highland text-background" />
-                        <span className="text-muted-foreground">@Loyatum2027 · {post.time}</span>
-                        <Button variant="ghost" size="icon" className="ml-auto size-8 text-muted-foreground" aria-label={`More options for ${post.title}`}>
-                          <MoreHorizontal aria-hidden="true" className="size-5" />
-                        </Button>
-                      </div>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className={`inline-flex items-center gap-1.5 px-2 py-1 text-xs font-extrabold uppercase ${kindStyle[post.kind]}`}>
-                          {post.kind === "Meetup" ? <UsersRound aria-hidden="true" className="size-3.5" /> : null}
-                          {post.kind === "Upcoming" ? <CalendarDays aria-hidden="true" className="size-3.5" /> : null}
-                          {post.kind === "Recap" ? <BadgeCheck aria-hidden="true" className="size-3.5" /> : null}
-                          {post.kind === "Tour" ? <MapPin aria-hidden="true" className="size-3.5" /> : null}
-                          {post.kind}
-                        </span>
-                        <span className="text-xs font-semibold text-bead">Sample post · unconfirmed</span>
-                      </div>
-
-                      <h2 className="mt-3 text-lg font-extrabold leading-snug">{post.title}</h2>
-                      <p className="mt-2 text-[1.05rem] leading-relaxed text-foreground/90">{post.body}</p>
-
-                      {post.date ? (
-                        <p className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-muted-foreground">
-                          <CalendarDays aria-hidden="true" className="size-4 text-bead" /> {post.date}
-                        </p>
-                      ) : null}
-
-                      <p className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <MapPin aria-hidden="true" className="size-4 text-highland" /> {post.location}
-                      </p>
-
-                      {post.cloudinaryPublicId ? (
-                        <a
-                          href={`${DEMO_CLOUD}/${post.cloudinaryPublicId}.jpg`}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`Open Cloudinary demo photo for ${post.kind.toLowerCase()} sample`}
-                          className="mt-4 block overflow-hidden border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <img
-                            src={`${DEMO_CLOUD}/c_fill,w_1000,h_560,q_auto,f_auto/${post.cloudinaryPublicId}.jpg`}
-                            alt={`Cloudinary demo image placeholder for a sample ${post.kind.toLowerCase()} post`}
-                            loading="lazy"
-                            className="aspect-[16/9] w-full object-cover"
-                          />
-                          <span className="flex items-center justify-between gap-3 px-3 py-2 text-xs font-bold text-muted-foreground">
-                            <span>Cloudinary demo image · replace with campaign media</span>
-                            <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
-                          </span>
-                        </a>
-                      ) : null}
-
-                      <div className="mt-3 flex items-center justify-between gap-2 text-sm text-muted-foreground">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => toggleLike(post.id)}
-                          aria-label={`${hasLiked ? "Unlike" : "Like"} this post, ${post.likes} likes`}
-                          aria-pressed={hasLiked}
-                          className={`h-10 min-w-16 justify-start gap-2 px-2 ${hasLiked ? "text-bead" : "text-muted-foreground"}`}
-                        >
-                          <Heart aria-hidden="true" className={`size-5 ${hasLiked ? "fill-current" : ""}`} />
-                          <span>{post.likes}</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setExpandedPost(commentsOpen ? null : post.id)}
-                          aria-label={`${commentsOpen ? "Hide" : "Show"} ${post.comments} sample comments`}
-                          aria-expanded={commentsOpen}
-                          className="h-10 min-w-16 justify-start gap-2 px-2 text-muted-foreground"
-                        >
-                          <MessageCircle aria-hidden="true" className="size-5" />
-                          <span>{post.comments}</span>
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => void sharePost(post)} aria-label={`Share ${post.title}`} className="size-10 px-0 text-muted-foreground">
-                          <Share2 aria-hidden="true" className="size-5" />
-                        </Button>
-                      </div>
-
-                      {commentsOpen ? (
-                        <div className="mt-3 border-l-2 border-sun pl-4">
-                          <p className="mb-2 text-xs font-bold uppercase text-muted-foreground">Sample replies · not real comments</p>
-                          {post.replies.map((reply, index) => (
-                            <p key={`${post.id}-${index}`} className="py-1.5 text-sm leading-relaxed text-foreground/90">{reply}</p>
-                          ))}
-                          <Button type="button" variant="link" className="mt-1 h-auto p-0 text-sm font-bold text-bead" disabled>
-                            Replying will be available after team setup
-                          </Button>
+          {visibleActivities.length > 0 ? (
+            <div>
+              {visibleActivities.map((activity) => {
+                const eventDate = formatActivityDate(activity.event_at);
+                const publishedDate = formatActivityDate(activity.published_at);
+                return (
+                  <article key={activity.id} className="border-t border-border px-5 py-5 transition-colors hover:bg-muted/30">
+                    <div className="flex gap-3">
+                      <span className="grid size-11 shrink-0 place-items-center bg-bead font-display text-lg text-primary-foreground" aria-hidden="true">
+                        JL
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                          <span className="font-extrabold">Johnstone Loyatum</span>
+                          <span className="text-muted-foreground">· {publishedDate ? `Published ${publishedDate}` : "Campaign update"}</span>
                         </div>
-                      ) : null}
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className={`px-2 py-1 text-xs font-extrabold uppercase ${activityStatusStyle[activity.status]}`}>
+                            {activityStatusLabel[activity.status]}
+                          </span>
+                          {activity.category ? <span className="text-xs font-semibold text-bead">{activity.category}</span> : null}
+                        </div>
+                        <h2 className="mt-3 text-xl font-extrabold leading-snug">{activity.title}</h2>
+                        {activity.description ? <p className="mt-2 whitespace-pre-line text-base leading-relaxed text-foreground/90">{activity.description}</p> : null}
+
+                        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-muted-foreground">
+                          {eventDate ? (
+                            <span className="inline-flex items-center gap-2">
+                              <CalendarDays aria-hidden="true" className="size-4 text-bead" />
+                              <time dateTime={activity.event_at ?? undefined}>{eventDate}</time>
+                            </span>
+                          ) : null}
+                          {activity.location ? (
+                            <span className="inline-flex items-center gap-2">
+                              <MapPin aria-hidden="true" className="size-4 text-highland" />
+                              {activity.location}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {activity.media.map((media) => (
+                          <figure key={media.id} className="mt-4 overflow-hidden border border-border bg-muted">
+                            <img
+                              src={media.public_url}
+                              alt={media.alt_text || activity.title}
+                              loading="lazy"
+                              className="aspect-[16/9] w-full object-cover"
+                            />
+                            {media.caption ? <figcaption className="px-3 py-2 text-xs text-muted-foreground">{media.caption}</figcaption> : null}
+                          </figure>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-          <div className="px-5 py-8 text-center text-sm font-semibold text-muted-foreground">
-            You’re up to date · Confirmed campaign updates will be added here.
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="border-t border-border px-5 py-12">
+              <p className="font-display text-3xl">{activities.length === 0 ? "No public activity yet." : "No matching activity."}</p>
+              <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground">
+                {activities.length === 0
+                  ? "Published campaign activities will appear here after the team verifies their details."
+                  : "Try another search or clear the selected filters."}
+              </p>
+              {activities.length > 0 ? (
+                <Button type="button" variant="outline" className="mt-5" onClick={() => { setSearch(""); setStatus("all"); setCategory("all"); }}>
+                  Clear filters
+                </Button>
+              ) : null}
+            </div>
+          )}
+          <div className="border-t border-border px-5 py-7 text-center text-sm font-semibold text-muted-foreground">
+            Public record · No unverified claims or sample posts are shown.
           </div>
         </section>
 
         <aside className="hidden space-y-6 px-5 py-6 md:block">
-          <section aria-label="Next sample event" id="upcoming" className="border-y border-border py-5">
-            <p className="text-xs font-extrabold uppercase text-bead">Next on the calendar</p>
-            <h2 className="mt-2 font-display text-3xl">Jacaranda meet-up</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">A sample event card. Date, venue and campaign participation have not been confirmed.</p>
-            <p className="mt-3 flex items-center gap-2 text-sm font-bold"><CalendarDays aria-hidden="true" className="size-4 text-bead" /> Date to be confirmed</p>
-            <Button asChild variant="outline" className="mt-4 w-full">
-              <a href="#jacaranda-meetup">View sample thread <ArrowUpRight aria-hidden="true" /></a>
-            </Button>
-          </section>
-
-          <section aria-label="Suggested campaign pages" className="border-y border-border py-5">
+          <section className="border-y border-border py-5">
             <p className="text-xs font-extrabold uppercase text-bead">Keep moving</p>
             <Link to="/updates" className="mt-3 flex items-center justify-between py-2 text-sm font-bold hover:text-bead">
-              Get campaign updates <ArrowUpRight aria-hidden="true" className="size-4" />
+              Read campaign updates <ArrowUpRight aria-hidden="true" className="size-4" />
             </Link>
             <Link to="/join" className="flex items-center justify-between py-2 text-sm font-bold hover:text-bead">
-              Join the campaign <ArrowUpRight aria-hidden="true" className="size-4" />
+              Send the team a message <ArrowUpRight aria-hidden="true" className="size-4" />
             </Link>
           </section>
         </aside>

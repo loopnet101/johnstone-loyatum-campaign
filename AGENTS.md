@@ -12,3 +12,4 @@
 - Keep supporter navigation in the shared shell and hide it on team-only routes, so public campaign tabs remain consistent without exposing navigation on staff tools.
 - Keep team preview tools on separate routes with their own navigation, outside the supporter shell.
 - Route public campaign reads through server-side published/verified filters and collect enquiries through validated server functions, so unpublished records and private submissions stay protected.
+- Keep Updates as a layout with separate archive and article leaves so both public URLs have their own content and metadata.
